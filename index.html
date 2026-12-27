@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traffic Speed Challan System</title>
+<style>
+* { box-sizing:border-box; }
+body { margin:0; font:15px/1.5 "Segoe UI",sans-serif; background:#eef0f2; color:#17202a; }
+header { background:#17202a; color:#fff; padding:14px 20px; border-bottom:8px dashed #ffc400; }
+h1 { margin:0; font-size:24px; }
+h2 { margin:0 0 10px; font-size:18px; }
+main { max-width:1000px; margin:auto; padding:16px; display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); }
+section { background:#fff; padding:16px; border-radius:6px; }
+.wide { grid-column:1/-1; overflow-x:auto; }
+input, select, button { font:inherit; padding:8px; border:1px solid #bbc2ca; border-radius:4px; width:100%; margin-bottom:10px; }
+input[type=checkbox] { width:auto; margin-right:8px; }
+button { background:#ffc400; border-color:#ffc400; font-weight:600; cursor:pointer; }
+table { width:100%; border-collapse:collapse; white-space:nowrap; }
+th, td { text-align:left; padding:6px 8px; border-bottom:1px solid #e1e5e9; }
+#receipt:empty { display:none; }
+@media print { header, section:not(#receipt), #receipt button { display:none; } body { background:#fff; } }
+</style>
+</head>
+<body>
+<header><h1>Traffic Speed Challan System</h1></header>
+<main>
+  <section>
+    <h2>New challan</h2>
+    <input id="vehicle" list="numbers" placeholder="Vehicle number" aria-label="Vehicle number">
+    <datalist id="numbers"></datalist>
+    <p id="owner"></p>
+    <input id="speed" type="number" placeholder="Speed (km/h)" aria-label="Speed">
+    <input id="limit" type="number" placeholder="Speed limit (km/h)" aria-label="Speed limit">
+    <label><input id="signal" type="checkbox">Signal jumped</label>
+    <p>Fine: <b id="fine">Rs. 0</b></p>
+    <button id="save">Generate challan</button>
+    <p id="msg" role="status"></p>
+  </section>
+  <section>
+    <h2>Register vehicle</h2>
+    <input id="newNo" placeholder="Vehicle number" aria-label="New vehicle number">
+    <input id="newOwner" placeholder="Owner name" aria-label="Owner name">
+    <select id="newType" aria-label="Vehicle type"><option>Car</option><option>Bike</option><option>Truck</option><option>Bus</option><option>Auto</option></select>
+    <button id="add">Register vehicle</button>
+    <p id="msg2" role="status"></p>
+  </section>
+  <section id="receipt" class="wide"></section>
+  <section class="wide">
+    <h2>Challan history</h2>
+    <input id="search" type="search" placeholder="Search number or owner" aria-label="Search history">
+    <p id="summary"></p>
+    <table><thead><tr><th>Date</th><th>Vehicle</th><th>Owner</th><th>Speed</th><th>Limit</th><th>Signal jump</th><th>Fine (Rs.)</th></tr></thead><tbody id="rows"></tbody></table>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const clean = s => s.replaceAll(" ", "").toUpperCase();
+let data = { vehicles: [], challans: [] };
+const find = n => data.vehicles.find(v => clean(v.Vehicle_No) === clean(n));
+const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+
+function preview() {
+  const v = find($("vehicle").value);
+  $("owner").textContent = v ? `${v.Owner} (${v.Vehicle_Type})` : $("vehicle").value ? "Not registered" : "";
+  const over = +$("limit").value > 0 && +$("speed").value > +$("limit").value;
+  $("fine").textContent = "Rs. " + ((over ? 1000 : 0) + ($("signal").checked ? 500 : 0));
+}
+
+function history() {
+  const q = $("search").value.toLowerCase();
+  const list = data.challans.map(c => ({ ...c, Owner: find(c.Vehicle_No)?.Owner || "" }))
+    .filter(c => (c.Vehicle_No + " " + c.Owner).toLowerCase().includes(q)).reverse();
+  $("rows").replaceChildren(...list.map(c => {
+    const tr = document.createElement("tr");
+    tr.append(...["Date", "Vehicle_No", "Owner", "Speed", "Speed_Limit", "Signal_Jump", "Fine"].map(k => el("td", c[k])));
+    return tr;
+  }));
+  $("summary").textContent = `${list.length} challans, total Rs. ${list.reduce((s, c) => s + +c.Fine, 0)}`;
+}
+
+async function load() {
+  data = await (await fetch("/api/data")).json();
+  $("numbers").replaceChildren(...data.vehicles.map(v => new Option(v.Vehicle_No)));
+  history(); preview();
+}
+
+async function send(url, body, msg, done) {
+  try {
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error);
+    done(out);
+    await load();
+  } catch (e) { $(msg).textContent = e.message; }
+}
+
+$("save").onclick = async () => {
+  $("save").disabled = true;
+  await send("/api/challan", { vehicle: $("vehicle").value, speed: $("speed").value, limit: $("limit").value, signal: $("signal").checked }, "msg", c => {
+    const print = el("button", "Print receipt");
+    print.onclick = () => window.print();
+    $("receipt").replaceChildren(el("h2", "Traffic challan receipt"),
+      ...[`Date: ${c.Date}`, `Vehicle: ${c.Vehicle_No}`, `Owner: ${c.Owner}`, `Speed: ${c.Speed} km/h (limit ${c.Speed_Limit})`, `Signal jump: ${c.Signal_Jump}`, `Total fine: Rs. ${c.Fine}`].map(t => el("p", t)), print);
+    for (const id of ["vehicle", "speed", "limit"]) $(id).value = "";
+    $("signal").checked = false;
+    $("msg").textContent = "Challan saved.";
+  });
+  $("save").disabled = false;
+};
+$("add").onclick = () => send("/api/vehicle", { vehicle: $("newNo").value, owner: $("newOwner").value, type: $("newType").value }, "msg2", () => {
+  $("newNo").value = $("newOwner").value = "";
+  $("msg2").textContent = "Vehicle registered.";
+});
+for (const id of ["vehicle", "speed", "limit", "signal"]) $(id).oninput = preview;
+$("search").oninput = history;
+load().catch(() => $("msg").textContent = "Could not load data. Check that app.py is running.");
+</script>
+</body>
+</html>
