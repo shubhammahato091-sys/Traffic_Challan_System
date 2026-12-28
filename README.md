@@ -1,35 +1,21 @@
-# Traffic Speed Challan System
+# Railway Complaint Management System
 
-A browser-based system to register vehicles, generate traffic challans and view challan history.
-Built with Python (standard library), HTML, CSS, JavaScript and CSV files.
+Live preview: [https://glittery-salmiakki-b72a97.netlify.app/](https://glittery-salmiakki-b72a97.netlify.app/)
+
+Passengers lodge complaints and track their status. An admin reviews and updates them.
+Built with Python, Flask, SQLite, HTML and CSS.
 
 ## Features
-- Register vehicles
-- Generate a challan with a live fine preview
-- Print a challan receipt
-- Search challan history and see the total fine
+- Complaint form with 10-digit PNR check
+- Status tracking by complaint number and PNR
+- Admin login, dashboard counts, PNR search and status filter
+- Hashed passwords and protected forms
 
-## Fine rules
-| Violation | Fine |
-|---|---|
-| Overspeeding | Rs. 1000 |
-| Signal jump | Rs. 500 |
+## Run
+1. `pip install -r requirements.txt`
+2. `python rail.py setpassword`
+3. `python rail.py`
+4. Open http://localhost:5000
 
-No challan is saved when there is no violation.
-
-## Project files
-- `app.py`: server, fine rules and CSV handling
-- `index.html`: page, styles and JavaScript
-- `vehicles.csv`: registered vehicles
-- `challan.csv`: challan records
-
-## How to run
-1. Install Python 3.8 or newer.
-2. Open a terminal in the project folder.
-3. Run `python app.py`.
-4. Open http://localhost:8001 in a browser.
-
-## Limitations
-- No login
-- Runs on a single computer
-- Challans cannot be edited or deleted from the page
+## Note
+This is a student project, not an official Indian Railways service.
